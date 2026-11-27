@@ -22,6 +22,15 @@ What changed in each release, and what, if anything, to change when upgrading, n
 - **`doesLogTableEnumExist()` has been removed**, as nothing needs it now.
 
 ### Other changes
+- **`created_at` is a `double precision` in new tables, rather than a `decimal(15,4)`**, so it keeps the microseconds
+  (a `decimal(15,4)` rounds them to a 10,000th of a second), and matches the `float` PHP works with. A table 2.x created
+  is left as it is, and can still be logged to. To switch one over, run this once (PostgreSQL converts the existing
+  timestamps, and rebuilds the index):
+
+  ```sql
+  ALTER TABLE "log" ALTER COLUMN "created_at" TYPE DOUBLE PRECISION;
+  ```
+
 - **The table can be in any schema**, given as the last parameter of `createTables()`, `getCreateTablesSql()` and the
   constructor. It defaults to `public`, where 2.x put it, so an existing table is found as it is. Every query now
   names the schema, so the connection's `search_path` no longer matters.

@@ -58,7 +58,7 @@ $createsTable = function () : void {
         ['column_name' => 'message', 'data_type' => 'text', 'udt_name' => 'text'],
         ['column_name' => 'level', 'data_type' => 'USER-DEFINED', 'udt_name' => "{$table}_level"],
         ['column_name' => 'context', 'data_type' => 'jsonb', 'udt_name' => 'jsonb'],
-        ['column_name' => 'created_at', 'data_type' => 'numeric', 'udt_name' => 'numeric'],
+        ['column_name' => 'created_at', 'data_type' => 'double precision', 'udt_name' => 'float8'],
     ];
 
     SmokeTest::assertSame($expected, $columns, "the table's columns");
@@ -115,6 +115,13 @@ $upgradesOldTable = function () : void {
     $indexesQuery = "SELECT indexname FROM pg_indexes WHERE tablename = $1 ORDER BY indexname";
     $indexes = array_column(TestDatabase::fetchRows($indexesQuery, [$table]), 'indexname');
     SmokeTest::assertSame(["{$table}_created_at_idx", "{$table}_pkey"], $indexes, "the indexes, without another");
+    $typeQuery = "SELECT data_type FROM information_schema.columns WHERE table_name = $1"
+        . " AND column_name = 'created_at'";
+
+    SmokeTest::assertSame('numeric', TestDatabase::fetchRows($typeQuery, [$table])[0]['data_type'], "still a decimal");
+    $logger = new PgSqlLogger(TestDatabase::get(), $table);
+    $logger->info("logged to a table 2.x created");
+    SmokeTest::assertSame(['logged to a table 2.x created'], array_column(fetchTestLogs('old'), 'message'), "the log");
 };
 
 $smoke->run("logger: createTables() leaves a table that 2.x created as it is", $upgradesOldTable);
@@ -410,9 +417,10 @@ $usesClock = function () : void {
     $clock->advance(-3600);
     $logger->info("second, an hour earlier by the clock");
     $logs = fetchTestLogs('clock');
-    $expectedFirst = (string)$clock->now()->modify('+3600 seconds')->format('U') . '.0000';
-    SmokeTest::assertSame($expectedFirst, $logs[0]['created_at'], "the first log's created_at, from the clock");
-    SmokeTest::assertSame($clock->now()->format('U') . '.0000', $logs[1]['created_at'], "the second's");
+    // The clock's time has microseconds, which are kept.
+    $expectedFirst = (float)$clock->now()->modify('+3600 seconds')->format('U.u');
+    SmokeTest::assertSame($expectedFirst, (float)$logs[0]['created_at'], "the first log's created_at, from the clock");
+    SmokeTest::assertSame((float)$clock->now()->format('U.u'), (float)$logs[1]['created_at'], "the second's");
     $messages = array_column($logs, 'message');
     SmokeTest::assertSame(['first', 'second, an hour earlier by the clock'], $messages, "the logs, by ID");
 };
@@ -425,7 +433,7 @@ $usesRealTime = function () : void {
     $logger->info("now");
     $after = microtime(true);
     $createdAt = (float)fetchTestLogs('real_time')[0]['created_at'];
-    assert($createdAt >= round($before, 4) - 0.0001 && $createdAt <= round($after, 4) + 0.0001, "It's the real time.");
+    assert($createdAt >= $before - 0.000001 && $createdAt <= $after + 0.000001, "It's the real time.");
 };
 
 $smoke->run("logger: timestamps logs with the real time when not given a clock", $usesRealTime);

@@ -95,7 +95,19 @@ The table has these columns:
 | `message` | `text` | The message. |
 | `level` | The level type, e.g. `log_level` | The PSR-3 level, e.g. `warning`. |
 | `context` | `jsonb` | The context. |
-| `created_at` | `decimal(15,4)` | When it was logged, from the clock, as a unix timestamp (UTC) to a 10,000th of a second. |
+| `created_at` | `double precision` | When it was logged, from the clock, as a unix timestamp (UTC) with microseconds. |
+
+`created_at` is a `double precision` rather than a `decimal`, because:
+
+- **It's accurate enough.** For today's timestamps, a double is never more than about 0.00000012 seconds out, so the
+  microseconds are kept. (A `decimal(15,4)`, as 2.x used, rounds them to a 10,000th of a second.)
+- **It's the same type as PHP's `float`.** Read with `pg_fetch_assoc()` and the like, it reaches PHP as a string (e.g.
+  `"1795780142.234321"`), as the `pgsql` extension returns every column as one, but `(float)` turns it into exactly
+  the number that was stored. (`programster/pgsql-objects`' records convert it to a `float` themselves.) A `decimal`
+  has no PHP type to match it, so turning one into a `float` loses its exactness.
+- **It's quicker for PostgreSQL to compare and sort**, e.g. for `WHERE created_at > ...` or `ORDER BY created_at`, as
+  the CPU handles a double directly, whereas a `decimal` is worked through digit by digit. For most log tables, the
+  difference is too small to notice.
 
 It also has an index on `created_at`. To read the logs back, order by `id` for the order they were written in, or by
 `created_at` for the order of your application's clock (see [Using a custom clock](#using-a-custom-clock)):

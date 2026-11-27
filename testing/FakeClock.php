@@ -19,7 +19,7 @@ final class FakeClock implements ClockInterface
 
     public function __construct()
     {
-        $this->m_now = new \DateTimeImmutable('2026-01-01 12:00:00.000000', new \DateTimeZone('UTC'));
+        $this->m_now = new \DateTimeImmutable('2026-01-01 12:00:00.123456', new \DateTimeZone('UTC'));
     }
 
 

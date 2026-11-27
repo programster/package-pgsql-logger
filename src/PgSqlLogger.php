@@ -8,7 +8,7 @@
  *  - message - the message (text).
  *  - level - the PSR-3 level, e.g. "warning" (the enum type).
  *  - context - the context (jsonb).
- *  - created_at - when it was logged, as a unix timestamp with 4 decimal places (decimal(15,4)), from the clock.
+ *  - created_at - when it was logged, as a unix timestamp with microseconds (double precision), from the clock.
  */
 
 declare(strict_types = 1);
@@ -165,7 +165,7 @@ final class PgSqlLogger extends AbstractLogger
                 message TEXT NOT NULL,
                 level {$type} NOT NULL,
                 context JSONB NOT NULL,
-                created_at DECIMAL(15,4) NOT NULL,
+                created_at DOUBLE PRECISION NOT NULL,
                 PRIMARY KEY (id)
             );
 
@@ -237,8 +237,10 @@ final class PgSqlLogger extends AbstractLogger
         $logLevelEnum = $this->convertLogLevelMixedVariable($level);
         $contextJson = self::replaceEscapedNuls($this->encodeJson($context, $message));
 
-        // A unix timestamp (which is always UTC, whatever the clock's timezone) with microseconds. It's passed
-        // as a string rather than a float to avoid any precision loss, and the DECIMAL(15,4) column rounds it.
+        // A unix timestamp (which is always UTC, whatever the clock's timezone) with microseconds. A double holds a
+        // current timestamp to within about 0.00000012 seconds, so the microseconds are kept. It's passed as a
+        // string, which PostgreSQL converts itself, so a table 2.x created (with a decimal(15,4) column) can still
+        // be logged to.
         $createdAt = $this->m_clock->now()->format('U.u');
 
         // The id is deliberately generated from the REAL time rather than the clock, so that ids are always in
